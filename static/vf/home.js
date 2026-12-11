@@ -23,6 +23,7 @@ async function go(q) {
   const recent = JSON.parse(localStorage.getItem('vf-recent') || '[]').filter(r => r !== url);
   recent.unshift(url);
   localStorage.setItem('vf-recent', JSON.stringify(recent.slice(0, 6)));
+  await vfShowAd();
   await Promise.race([ready, new Promise(r => setTimeout(r, 2000))]);
   location.href = proxify(url);
 }

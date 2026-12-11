@@ -24,3 +24,11 @@ button, .btn { font: inherit; font-weight: 700; letter-spacing: .1em; border: 0;
 .quick a:hover, .recent a:hover { border-color: var(--green); background: var(--green-bg); }
 .recent a { color: var(--muted); font-size: 15px; border-width: 1px; }
 .err p { color: var(--muted); font-size: 20px; }
+
+.ad-overlay { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.92); display: flex;
+  align-items: center; justify-content: center; padding: 20px; }
+.ad-card { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(760px, 100%); }
+.ad-label { color: var(--muted); font-size: 13px; letter-spacing: .2em; }
+.ad-frame { width: 100%; height: min(480px, 60vh); border: 2px solid var(--line); border-radius: 8px; background: #000; }
+.ad-skip { padding: 12px 28px; }
+.ad-skip:disabled { background: var(--line); color: var(--muted); cursor: default; }
