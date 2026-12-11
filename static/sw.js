@@ -23,7 +23,10 @@ self.addEventListener('fetch', e => {
 // "/api/x" asked for by a page at /go/https/site.com/ -> /go/https/site.com/api/x
 async function leaked(e, u) {
   const c = e.clientId && await self.clients.get(e.clientId);
-  const base = c && realOf(new URL(c.url));
+  let base = c && realOf(new URL(c.url));
+  if (!base && self.cookieStore) {
+    try { const ck = await cookieStore.get('vf_site'); if (ck) base = new URL(decodeURIComponent(ck.value)); } catch {}
+  }
   if (!base) return fetch(e.request);
   return via(proxify(new URL(u.pathname + u.search, base).href), e.request);
 }

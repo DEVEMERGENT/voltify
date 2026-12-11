@@ -29,6 +29,17 @@ var client = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
+// dropSiteCookie removes our own vf_site cookie before a Cookie header goes to a real site.
+func dropSiteCookie(c string) string {
+	var keep []string
+	for _, p := range strings.Split(c, ";") {
+		if p = strings.TrimSpace(p); p != "" && !strings.HasPrefix(p, "vf_site=") {
+			keep = append(keep, p)
+		}
+	}
+	return strings.Join(keep, "; ")
+}
+
 const maxRewrite = 25 << 20 // HTML/CSS bigger than this is passed through untouched
 
 // Request headers never sent on to the real site.
@@ -70,17 +81,19 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 			out.Header[k] = vs
 		}
 	}
-	if c := out.Header.Get("Cookie"); c != "" {
+	if c := dropSiteCookie(out.Header.Get("Cookie")); c != "" {
 		out.Header.Set("Cookie", strings.ReplaceAll(c, hostCookie, "__Host-"))
+	} else {
+		out.Header.Del("Cookie")
 	}
-	if ref, ok := realFromProxyURL(r.Referer()); ok {
+	if ref, ok := pageOf(r); ok {
 		out.Header.Set("Referer", ref.String())
 	} else {
 		out.Header.Del("Referer")
 	}
 	if r.Header.Get("Origin") != "" {
 		origin := target
-		if ref, ok := realFromProxyURL(r.Referer()); ok {
+		if ref, ok := pageOf(r); ok {
 			origin = ref
 		}
 		out.Header.Set("Origin", origin.Scheme+"://"+origin.Host)
@@ -266,11 +279,11 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		scheme = "http"
 	}
 	origin := scheme + "://" + parts[1]
-	if ref, ok := realFromProxyURL(r.Referer()); ok {
+	if ref, ok := pageOf(r); ok {
 		origin = ref.Scheme + "://" + ref.Host
 	}
 	hdr.Set("Origin", origin)
-	if c := r.Header.Get("Cookie"); c != "" {
+	if c := dropSiteCookie(r.Header.Get("Cookie")); c != "" {
 		hdr.Set("Cookie", strings.ReplaceAll(c, hostCookie, "__Host-"))
 	}
 	if ua := r.Header.Get("User-Agent"); ua != "" {

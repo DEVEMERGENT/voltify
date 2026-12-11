@@ -7,6 +7,28 @@
   const ORIGIN = location.origin;
   const PREFIX = '/go/' + REAL.protocol.slice(0, -1) + '/' + REAL.host;
   const mine = p => /^\/(go|ws|vf)\//.test(p);
+  const TOP = window.top === window;
+
+  // Single-page apps (TikTok, YouTube...) route on location.pathname, so the
+  // address bar shows the real path ("/foryou", not "/go/https/www.tiktok.com/foryou").
+  // The vf_site cookie tells the server and service worker which site a
+  // plain path like "/foryou" belongs to.
+  if (TOP) {
+    document.cookie = 'vf_site=' + encodeURIComponent(REAL.origin) + '; path=/; samesite=lax' +
+      (location.protocol === 'https:' ? '; secure' : '');
+    history.replaceState(history.state, '', REAL.pathname + REAL.search + location.hash);
+  }
+  // A URL for pushState/replaceState -> the real-path form used in the address bar.
+  const realPath = (u) => {
+    let x;
+    try { x = new URL(String(u), document.baseURI); } catch { return u; }
+    if (x.origin === ORIGIN) {
+      const m = x.pathname.match(/^\/go\/https?\/[^/]+(\/.*)?$/);
+      return (m ? (m[1] || '/') : x.pathname) + x.search + x.hash;
+    }
+    if (x.origin === REAL.origin) return x.pathname + x.search + x.hash;
+    return u;
+  };
 
   // Any URL the page uses -> its proxy URL.
   const proxify = (u) => {
@@ -43,7 +65,7 @@
   window.open = function (u, ...rest) { return _wopen.call(this, u ? proxify(u) : u, ...rest); };
   for (const k of ['pushState', 'replaceState']) {
     const orig = history[k];
-    history[k] = function (s, t, u) { return orig.call(this, s, t, u == null ? u : proxify(u)); };
+    history[k] = function (s, t, u) { return orig.call(this, s, t, u == null ? u : (TOP ? realPath(u) : proxify(u))); };
   }
 
   // Navigations that slip past the rewriting (e.g. location.href = "https://...").
@@ -67,7 +89,7 @@
     navigation.addEventListener('navigate', e => {
       if (!e.cancelable || e.hashChange || e.downloadRequest != null) return;
       if (stuck && !e.userInitiated && !e.destination.sameDocument) { e.preventDefault(); return; }
-      if (e.formData) return;
+      if (e.formData || e.destination.sameDocument) return;
       const d = e.destination.url, p = proxify(d);
       if (p !== d) { e.preventDefault(); location.href = p; }
     });

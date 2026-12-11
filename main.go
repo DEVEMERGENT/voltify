@@ -63,14 +63,50 @@ func main() {
 // a page at /go/https/example.com/. It is sent back to the right site using
 // the page it came from.
 func leaked(w http.ResponseWriter, r *http.Request) {
-	if ref, err := url.Parse(r.Referer()); err == nil {
-		if base, ok := realURL(ref.EscapedPath(), ref.RawQuery); ok {
-			target := &url.URL{Scheme: base.Scheme, Host: base.Host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
-			http.Redirect(w, r, proxify(target.String()), http.StatusTemporaryRedirect)
-			return
-		}
+	base, ok := realFromProxyURL(r.Referer())
+	if !ok {
+		base, ok = siteCookie(r) // pages show real paths in the address bar ("/foryou")
+	}
+	if ok {
+		target := &url.URL{Scheme: base.Scheme, Host: base.Host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
+		http.Redirect(w, r, proxify(target.String()), http.StatusTemporaryRedirect)
+		return
 	}
 	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+// siteCookie: the site the visitor's tab is on, set by inject.js as vf_site.
+func siteCookie(r *http.Request) (*url.URL, bool) {
+	c, err := r.Cookie("vf_site")
+	if err != nil {
+		return nil, false
+	}
+	v, err := url.QueryUnescape(c.Value)
+	if err != nil {
+		return nil, false
+	}
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, false
+	}
+	return u, true
+}
+
+// pageOf: the real URL of the page that made a request. The Referer is either
+// a /go/ URL or a real path on our host ("/foryou") paired with vf_site.
+func pageOf(r *http.Request) (*url.URL, bool) {
+	if u, ok := realFromProxyURL(r.Referer()); ok {
+		return u, true
+	}
+	ref, err := url.Parse(r.Referer())
+	if err != nil || ref.Host != r.Host {
+		return nil, false
+	}
+	site, ok := siteCookie(r)
+	if !ok {
+		return nil, false
+	}
+	return site.ResolveReference(&url.URL{Path: ref.Path, RawPath: ref.RawPath, RawQuery: ref.RawQuery}), true
 }
 
 // proxify turns a real URL into its proxy path:
