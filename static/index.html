@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voltify</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/vf/style.css">
+</head>
+<body>
+  <main class="home">
+    <h1 class="logo">VOLTIFY</h1>
+    <form id="go-form" class="go" autocomplete="off">
+      <input id="go-input" type="text" placeholder="Paste a link or search…" autofocus spellcheck="false">
+      <button class="primary" type="submit">GO</button>
+    </form>
+    <div class="quick">
+      <a data-go="https://www.google.com">Google</a>
+      <a data-go="https://www.youtube.com">YouTube</a>
+      <a data-go="https://en.wikipedia.org">Wikipedia</a>
+      <a data-go="https://duckduckgo.com">DuckDuckGo</a>
+    </div>
+    <div id="recent" class="recent"></div>
+  </main>
+  <script src="/vf/home.js"></script>
+</body>
+</html>

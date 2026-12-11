@@ -1,0 +1,94 @@
+// Runs first in every proxied page: keeps links, popups, history, sockets
+// and cookies inside the proxy.
+(() => {
+  const me = document.currentScript;
+  const REAL = new URL(me.dataset.url);
+  me.remove();
+  const ORIGIN = location.origin;
+  const PREFIX = '/go/' + REAL.protocol.slice(0, -1) + '/' + REAL.host;
+  const mine = p => /^\/(go|ws|vf)\//.test(p);
+
+  // Any URL the page uses -> its proxy URL.
+  const proxify = (u) => {
+    if (u == null) return u;
+    let x;
+    try { x = new URL(String(u), document.baseURI); } catch { return u; }
+    if (x.origin === ORIGIN) {
+      if (mine(x.pathname)) return x.href;
+      x = new URL(x.pathname + x.search + x.hash, REAL);
+    }
+    if (!/^https?:$/.test(x.protocol)) return u;
+    return ORIGIN + '/go/' + x.protocol.slice(0, -1) + '/' + x.host + x.pathname + x.search + x.hash;
+  };
+
+  if ('serviceWorker' in navigator && !navigator.serviceWorker.controller) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  }
+
+  // Requests (backup for when the service worker isn't running yet).
+  const _fetch = window.fetch;
+  window.fetch = function (input, init) {
+    if (typeof input === 'string' || input instanceof URL) input = proxify(input);
+    return _fetch.call(this, input, init);
+  };
+  const _open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (m, u, ...rest) { return _open.call(this, m, proxify(u), ...rest); };
+  if (navigator.sendBeacon) {
+    const _beacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (u, d) => _beacon(proxify(u), d);
+  }
+
+  // Popups and history.
+  const _wopen = window.open;
+  window.open = function (u, ...rest) { return _wopen.call(this, u ? proxify(u) : u, ...rest); };
+  for (const k of ['pushState', 'replaceState']) {
+    const orig = history[k];
+    history[k] = function (s, t, u) { return orig.call(this, s, t, u == null ? u : proxify(u)); };
+  }
+
+  // Navigations that slip past the rewriting (e.g. location.href = "https://...").
+  if (window.navigation) {
+    navigation.addEventListener('navigate', e => {
+      if (!e.cancelable || e.hashChange || e.downloadRequest != null || e.formData) return;
+      const d = e.destination.url, p = proxify(d);
+      if (p !== d) { e.preventDefault(); location.href = p; }
+    });
+  }
+  const fixLink = e => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (a) { const p = proxify(a.href); if (p !== a.href) a.href = p; }
+  };
+  document.addEventListener('click', fixLink, true);
+  document.addEventListener('auxclick', fixLink, true);
+  document.addEventListener('submit', e => {
+    const f = e.target; const p = proxify(f.action);
+    if (p !== f.action) f.action = p;
+  }, true);
+
+  // WebSockets -> /ws/<scheme>/<host>/<path>
+  const WS = window.WebSocket;
+  window.WebSocket = new Proxy(WS, {
+    construct(T, [u, protocols]) {
+      let x = new URL(String(u), document.baseURI);
+      if (x.host === location.host && !x.pathname.startsWith('/ws/')) x = new URL(x.pathname + x.search, REAL);
+      const scheme = { 'http:': 'ws', 'https:': 'wss', 'ws:': 'ws', 'wss:': 'wss' }[x.protocol];
+      const target = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/' + scheme + '/' + x.host + x.pathname + x.search;
+      return protocols === undefined ? new T(target) : new T(target, protocols);
+    }
+  });
+
+  // Cookies set by scripts stay in this site's folder.
+  const cd = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+  if (cd && cd.configurable) {
+    Object.defineProperty(Document.prototype, 'cookie', {
+      configurable: true,
+      get() { return cd.get.call(this).replace(/(^|;\s*)vfHost_/g, '$1__Host-'); },
+      set(v) {
+        v = String(v).replace(/^\s*__Host-/, 'vfHost_').replace(/;\s*domain=[^;]*/ig, '');
+        if (/;\s*path=/i.test(v)) v = v.replace(/(;\s*path=)([^;]*)/i, (m, a, p) => a + PREFIX + (p.trim().startsWith('/') ? p.trim() : '/' + p.trim()));
+        if (location.protocol !== 'https:') v = v.replace(/;\s*secure\b/ig, '').replace(/;\s*samesite=none/ig, '; samesite=lax');
+        cd.set.call(this, v);
+      }
+    });
+  }
+})();
