@@ -47,9 +47,27 @@
   }
 
   // Navigations that slip past the rewriting (e.g. location.href = "https://...").
+  // Reload-loop guard: some sites see the proxy's address, decide it's wrong
+  // and send the page to itself again, forever. If this page has loaded 3+
+  // times in 20s, block navigations the page starts on its own (clicks still work).
+  const here = location.href.split('#')[0];
+  let loads = {};
+  try { loads = JSON.parse(sessionStorage.getItem('vf-loads') || '{}'); } catch {}
+  const now = Date.now();
+  for (const k in loads) {
+    loads[k] = (Array.isArray(loads[k]) ? loads[k] : []).filter(t => now - t < 20000);
+    if (!loads[k].length) delete loads[k];
+  }
+  (loads[here] = loads[here] || []).push(now);
+  try { sessionStorage.setItem('vf-loads', JSON.stringify(loads)); } catch {}
+  const stuck = loads[here].length >= 3;
+  if (stuck) console.info('[Voltify] reload loop stopped on', REAL.href);
+
   if (window.navigation) {
     navigation.addEventListener('navigate', e => {
-      if (!e.cancelable || e.hashChange || e.downloadRequest != null || e.formData) return;
+      if (!e.cancelable || e.hashChange || e.downloadRequest != null) return;
+      if (stuck && !e.userInitiated && !e.destination.sameDocument) { e.preventDefault(); return; }
+      if (e.formData) return;
       const d = e.destination.url, p = proxify(d);
       if (p !== d) { e.preventDefault(); location.href = p; }
     });
