@@ -1,7 +1,7 @@
 // Voltify Go service worker: sends every request a proxied page makes back
 // through /go/, including ones built by JavaScript.
 const OWN = p => p === '/' || p === '/index.html' || p === '/sw.js' || p === '/favicon.svg' ||
-  p.startsWith('/vf/') || p.startsWith('/go/') || p.startsWith('/ws/');
+  p.startsWith('/vf/') || p === '/vf-log' || p.startsWith('/go/') || p.startsWith('/ws/');
 const proxify = u => { const x = new URL(u); return '/go/' + x.protocol.slice(0, -1) + '/' + x.host + x.pathname + x.search; };
 const realOf = u => { const m = u.pathname.match(/^\/go\/(https?)\/([^/]+)/); return m ? new URL(m[1] + '://' + m[2]) : null; };
 
@@ -34,6 +34,16 @@ async function leaked(e, u) {
 async function via(url, req) {
   const init = { method: req.method, headers: req.headers, credentials: 'same-origin', redirect: 'follow', signal: req.signal };
   if (req.method !== 'GET' && req.method !== 'HEAD') init.body = await req.blob();
-  try { return await fetch(url, init); }
-  catch { return new Response('', { status: 502 }); }
+  try {
+    const r = await fetch(url, init);
+    if (r.status >= 400) swLog('http ' + r.status + ' ' + req.method + ' ' + url);
+    return r;
+  } catch (err) { swLog('fetch-fail ' + req.method + ' ' + url + ' ' + err); return new Response('', { status: 502 }); }
+}
+
+// Temporary debug logging to the server.
+let swLogged = 0;
+function swLog(m) {
+  if (swLogged++ > 60) return;
+  fetch('/vf-log', { method: 'POST', body: JSON.stringify({ k: 'sw', m: String(m).slice(0, 600) }) }).catch(() => {});
 }

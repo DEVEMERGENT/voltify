@@ -12,6 +12,7 @@ package main
 import (
 	"embed"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -34,6 +35,11 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/go/", handleProxy)
 	mux.HandleFunc("/ws/", handleWebSocket)
+	mux.HandleFunc("/vf-log", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 2048))
+		log.Printf("[page] %s", b)
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		switch {

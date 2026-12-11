@@ -9,6 +9,20 @@
   const mine = p => /^\/(go|ws|vf)\//.test(p);
   const TOP = window.top === window;
 
+  // Temporary: report page errors to the server log (for debugging sites).
+  const _beaconRaw = navigator.sendBeacon && navigator.sendBeacon.bind(navigator);
+  let reported = 0;
+  const report = (kind, msg) => {
+    if (!_beaconRaw || reported++ > 40) return;
+    _beaconRaw('/vf-log', JSON.stringify({ k: kind, site: REAL.href, top: TOP, m: String(msg).slice(0, 600) }));
+  };
+  addEventListener('error', e => {
+    if (e.error || e.message) report('error', (e.message || '') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '') + ' ' + (e.error && e.error.stack || '').slice(0, 300));
+    else if (e.target && e.target !== window) report('load-fail', e.target.tagName + ' ' + (e.target.src || e.target.href || ''));
+  }, true);
+  addEventListener('unhandledrejection', e => report('rejection', e.reason && (e.reason.stack || e.reason.message) || e.reason));
+  addEventListener('load', () => setTimeout(() => report('loaded', 'body children=' + (document.body ? document.body.children.length : -1) + ' text=' + (document.body ? document.body.innerText.length : -1)), 3000));
+
   // Single-page apps (TikTok, YouTube...) route on location.pathname, so the
   // address bar shows the real path ("/foryou", not "/go/https/www.tiktok.com/foryou").
   // The vf_site cookie tells the server and service worker which site a
