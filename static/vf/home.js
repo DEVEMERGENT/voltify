@@ -18,6 +18,11 @@ const ready = 'serviceWorker' in navigator
 
 async function go(q) {
   if (!q.trim()) return;
+  if (await vfCheckNoAdCode(q)) {
+    input.value = '';
+    input.placeholder = 'Ads off on this browser ✓';
+    return;
+  }
   let url;
   try { url = toURL(q); new URL(url); } catch { return; }
   const recent = JSON.parse(localStorage.getItem('vf-recent') || '[]').filter(r => r !== url);
